@@ -2,6 +2,14 @@
 
 All notable changes to **GYM-MANAGER** are documented in this file.
 
+## [1.1.0] - 2026-12-21
+
+### Added
+- **Custom Multi-User Gym Accounts (`AuthScreen.jsx`):** Anyone can sign up with their own Gym Name, Owner Name, Email/Username & Password and get a completely isolated gym workspace
+- **Switch Gym / Sign Out (`Navbar.jsx`):** Quickly switch between gym workspaces from the menu
+- **Hybrid Multi-Tenant API Adapter (`apiAdapter.js`):** Runs standalone in-browser on Netlify with isolated per-user `localStorage` databases, or connects to a shared Express + SQLite backend via `VITE_API_URL`
+- **Netlify & Cloudflare Subdomain Setup:** Added `netlify.toml`, `frontend/public/_redirects`, `frontend/public/_headers` (with `camera=(self)` for QR scanner), and `CLOUDFLARE_NETLIFY_SETUP.md`
+
 ## [1.0.0] - 2026-12-21
 
 ### Added

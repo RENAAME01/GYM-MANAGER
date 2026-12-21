@@ -11,7 +11,8 @@ import {
   Menu,
   X,
   Download,
-  Upload
+  Upload,
+  LogOut
 } from 'lucide-react';
 
 export default function Navbar({ 
@@ -20,7 +21,9 @@ export default function Navbar({
   settings, 
   onQuickCheckIn, 
   onOpenExport,
-  onOpenPunchImport
+  onOpenPunchImport,
+  currentUser,
+  onLogout
 }) {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
 
@@ -38,6 +41,7 @@ export default function Navbar({
     { id: 'punch-import', label: 'Import Punch Data', desc: 'Upload biometric machine CSV/TXT', icon: Upload, action: () => onOpenPunchImport && onOpenPunchImport() },
     { id: 'export', label: 'Download Reports', desc: 'Export records in CSV or PDF', icon: Download, action: () => onOpenExport('attendance') },
     { id: 'settings', label: 'Gym Settings', desc: 'Gym name, contact & UPI details', icon: SettingsIcon },
+    ...(onLogout ? [{ id: 'logout', label: 'Switch Gym / Sign Out', desc: currentUser?.email || 'Log out of workspace', icon: LogOut, action: () => onLogout() }] : []),
   ];
 
   const handleSelectFeature = (item) => {

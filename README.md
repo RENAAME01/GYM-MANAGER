@@ -1,16 +1,23 @@
-# GYM-MANAGER (v1.0.0)
+# GYM-MANAGER (v1.1.0)
 
-Modern, fast, local-first Gym Attendance & Fee Management System built with **React 18, Vite, Tailwind CSS, Express, and SQLite** — zero external database setup required.
+Modern, multi-user Gym Attendance & Fee Management System built with **React 18, Vite, Tailwind CSS, Express, and SQLite** — **ready to host on Netlify + Cloudflare subdomain** with custom per-user gym accounts!
 
 - **Repository:** [github.com/RENAAME01/GYM-MANAGER](https://github.com/RENAAME01/GYM-MANAGER)
-- **Version:** `v1.0.0` (see [CHANGELOG.md](CHANGELOG.md))
+- **Version:** `v1.1.0` (see [CHANGELOG.md](CHANGELOG.md))
+- **Deployment Guide:** [CLOUDFLARE_NETLIFY_SETUP.md](CLOUDFLARE_NETLIFY_SETUP.md)
 - **License:** [MIT License](LICENSE)
 
-## Screenshot
+## Screenshots
 
-![GYM-MANAGER Attendance & Check-in Dashboard](screenshots/dashboard.png)
+| Create Gym / Sign In | Attendance & Check-in Dashboard |
+| :---: | :---: |
+| ![GYM-MANAGER Auth Screen](screenshots/auth.png) | ![GYM-MANAGER Attendance & Check-in Dashboard](screenshots/dashboard.png) |
 
 ## Features
+
+- **Custom Gym Accounts (Multi-User)** — Anyone can create their own account (Gym Name, Owner Name, Email/Username & Password) and get a completely isolated gym workspace on the web
+- **Netlify + Cloudflare Ready** — Includes `netlify.toml`, `_redirects`, `_headers` (with camera permission for QR scanning), and step-by-step [CLOUDFLARE_NETLIFY_SETUP.md](CLOUDFLARE_NETLIFY_SETUP.md)
+- **Hybrid Storage Adapter** — Works standalone on Netlify (private per-user workspace) OR connects to your Express + SQLite backend via `VITE_API_URL` (e.g. Cloudflare Tunnel)
 
 - **Live Dashboard** — Real-time overview of active members, expired members, today's footfall, pending dues, monthly revenue, and 7-day expiry alerts
 - **Attendance & QR Check-in** — Instant check-in by Member Code (`GYM-101`), phone number, or name, plus a live camera QR scanner (`html5-qrcode`) and Web Audio beep feedback
@@ -41,6 +48,7 @@ GYM-MANAGER/
 │       ├── main.jsx
 │       ├── index.css
 │       ├── components/
+│       │   ├── AuthScreen.jsx
 │       │   ├── Dashboard.jsx
 │       │   ├── Attendance.jsx
 │       │   ├── Members.jsx
@@ -54,11 +62,15 @@ GYM-MANAGER/
 │       │   ├── ExportModal.jsx
 │       │   └── PunchImportModal.jsx
 │       └── utils/
+│           ├── apiAdapter.js
 │           ├── audio.js
 │           ├── dateUtils.js
 │           └── exportUtils.js
 ├── screenshots/
+│   ├── auth.png
 │   └── dashboard.png
+├── CLOUDFLARE_NETLIFY_SETUP.md
+├── netlify.toml
 ├── start.bat                  # 1-click Windows launcher
 ├── .gitignore
 ├── CHANGELOG.md

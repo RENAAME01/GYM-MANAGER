@@ -11,8 +11,11 @@ import IDCardModal from './components/IDCardModal';
 import InvoiceModal from './components/InvoiceModal';
 import ExportModal from './components/ExportModal';
 import PunchImportModal from './components/PunchImportModal';
+import AuthScreen from './components/AuthScreen';
+import { getCurrentUser, logoutAccount } from './utils/apiAdapter';
 
 export default function App() {
+  const [currentUser, setCurrentUser] = useState(() => getCurrentUser());
   const [activeTab, setActiveTab] = useState('attendance');
   const [dashboardData, setDashboardData] = useState(null);
   const [settings, setSettings] = useState(null);
@@ -57,18 +60,30 @@ export default function App() {
   };
 
   useEffect(() => {
-    fetchGlobalData();
-  }, []);
+    if (currentUser) fetchGlobalData();
+  }, [currentUser]);
 
   // When tab changes or attendance imports complete, refresh dashboard stats if on dashboard
   useEffect(() => {
-    if (activeTab === 'dashboard') {
+    if (currentUser && activeTab === 'dashboard') {
       fetch('/api/dashboard')
         .then(res => res.json())
         .then(data => setDashboardData(data))
         .catch(err => console.error(err));
     }
-  }, [activeTab, attendanceRefreshKey]);
+  }, [currentUser, activeTab, attendanceRefreshKey]);
+
+  const handleLogout = () => {
+    logoutAccount();
+    setCurrentUser(null);
+    setDashboardData(null);
+    setSettings(null);
+    setPlans([]);
+  };
+
+  if (!currentUser) {
+    return <AuthScreen onAuthenticated={(user) => setCurrentUser(user)} />;
+  }
 
   const handleScanSuccess = (code) => {
     setLastScannedCode(code);
@@ -94,6 +109,8 @@ export default function App() {
         onQuickCheckIn={handleQuickCheckIn}
         onOpenExport={() => handleOpenExport('attendance')}
         onOpenPunchImport={() => setIsPunchImportModalOpen(true)}
+        currentUser={currentUser}
+        onLogout={handleLogout}
       />
 
       {/* Main Content Area */}
