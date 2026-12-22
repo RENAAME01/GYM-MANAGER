@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
-import { Dumbbell, LogIn, UserPlus, ArrowRight, ShieldCheck, Users, QrCode } from 'lucide-react';
+import { Dumbbell, LogIn, UserPlus, ArrowRight, ShieldCheck, Users, QrCode, Smartphone, Download } from 'lucide-react';
 import { loginAccount, signupAccount, isRemoteMode } from '../utils/apiAdapter';
+
+const isAndroidApp = typeof navigator !== 'undefined' && navigator.userAgent.includes('GymManagerAndroid');
 
 export default function AuthScreen({ onAuthenticated }) {
   const [mode, setMode] = useState('signup');
@@ -153,7 +155,19 @@ export default function AuthScreen({ onAuthenticated }) {
           </div>
         </div>
 
-        <p className="text-center text-xs text-zinc-600 mt-6">
+        {!isAndroidApp && (
+          <a
+            href="/gym-manager.apk"
+            download="GYM-MANAGER.apk"
+            className="mt-4 w-full flex items-center justify-center gap-2 py-2.5 px-4 bg-zinc-900 hover:bg-zinc-800 text-zinc-100 border border-zinc-800 hover:border-zinc-700 rounded-xl text-sm font-medium transition-colors"
+          >
+            <Smartphone className="w-4 h-4 text-zinc-300" />
+            <span>Download Android App (APK)</span>
+            <Download className="w-4 h-4 text-zinc-400" />
+          </a>
+        )}
+
+        <p className="text-center text-xs text-zinc-600 mt-5">
           {isRemoteMode()
             ? 'Connected to shared backend server.'
             : 'Each account keeps its own private gym workspace directly on this device.'}

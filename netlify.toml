@@ -18,3 +18,10 @@
     X-Content-Type-Options = "nosniff"
     Referrer-Policy = "strict-origin-when-cross-origin"
     Permissions-Policy = "camera=(self)"
+
+[[headers]]
+  for = "/gym-manager.apk"
+  [headers.values]
+    Content-Type = "application/vnd.android.package-archive"
+    Content-Disposition = "attachment; filename=\"GYM-MANAGER.apk\""
+    Cache-Control = "public, max-age=3600"
