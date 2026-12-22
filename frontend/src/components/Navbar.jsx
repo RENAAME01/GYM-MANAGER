@@ -12,8 +12,11 @@ import {
   X,
   Download,
   Upload,
-  LogOut
+  LogOut,
+  Smartphone
 } from 'lucide-react';
+
+const isAndroidApp = typeof navigator !== 'undefined' && navigator.userAgent.includes('GymManagerAndroid');
 
 export default function Navbar({ 
   activeTab, 
@@ -40,6 +43,20 @@ export default function Navbar({
     { id: 'plans', label: 'Membership Plans', desc: 'Manage plan pricing & durations', icon: Sparkles },
     { id: 'punch-import', label: 'Import Punch Data', desc: 'Upload biometric machine CSV/TXT', icon: Upload, action: () => onOpenPunchImport && onOpenPunchImport() },
     { id: 'export', label: 'Download Reports', desc: 'Export records in CSV or PDF', icon: Download, action: () => onOpenExport('attendance') },
+    ...(!isAndroidApp ? [{
+      id: 'download-apk',
+      label: 'Download Android APK',
+      desc: 'Install GYM-MANAGER on your phone',
+      icon: Smartphone,
+      action: () => {
+        const a = document.createElement('a');
+        a.href = '/gym-manager.apk';
+        a.download = 'GYM-MANAGER.apk';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+      }
+    }] : []),
     { id: 'settings', label: 'Gym Settings', desc: 'Gym name, contact & UPI details', icon: SettingsIcon },
     ...(onLogout ? [{ id: 'logout', label: 'Switch Gym / Sign Out', desc: currentUser?.email || 'Log out of workspace', icon: LogOut, action: () => onLogout() }] : []),
   ];
