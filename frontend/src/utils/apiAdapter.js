@@ -187,6 +187,33 @@ export function logoutAccount() {
   localStorage.removeItem(SESSION_KEY);
 }
 
+function findLocalMember(ws, rawId) {
+  const cleanId = String(rawId || '').trim();
+  if (!cleanId) return null;
+  const upper = cleanId.toUpperCase();
+  const gymCodeFallback = upper.startsWith('GYM-') ? upper : `GYM-${upper}`;
+  const isNumeric = /^\d+$/.test(cleanId);
+  return ws.members.find(m => {
+    const code = String(m.member_code || '').toUpperCase();
+    return (
+      code === upper ||
+      code === gymCodeFallback ||
+      String(m.phone || '') === cleanId ||
+      (isNumeric && Number(m.id) === Number(cleanId)) ||
+      String(m.name || '').toLowerCase().includes(cleanId.toLowerCase())
+    );
+  }) || null;
+}
+
+function nextInvoiceNo(ws) {
+  const id = ws.seq.payment++;
+  let num = 1000 + id;
+  while (ws.payments.some(p => p.invoice_no === `INV-${num}`)) {
+    num++;
+  }
+  return { id, invoice_no: `INV-${num}` };
+}
+
 function handleLocalApi(path, url, options) {
   const user = getCurrentUser();
   if (!user) return jsonRes({ error: 'Please sign in first.' }, 401);
@@ -203,8 +230,9 @@ function handleLocalApi(path, url, options) {
   if (path === '/api/dashboard' && method === 'GET') {
     const activeMembers = ws.members.filter(m => m.end_date >= today).length;
     const expiredMembers = ws.members.filter(m => m.end_date < today).length;
+    const feeDueMembers = ws.members.filter(m => Number(m.due_amount || 0) > 0).length;
     const todayAttendance = ws.attendance.filter(a => a.date === today).length;
-    const pendingDues = ws.members.reduce((sum, m) => sum + Number(m.due_amount || 0), 0);
+    const totalDue = ws.members.reduce((sum, m) => sum + Number(m.due_amount || 0), 0);
     const monthPrefix = today.slice(0, 7);
     const monthlyRevenue = ws.payments
       .filter(p => String(p.payment_date || '').startsWith(monthPrefix))
@@ -213,19 +241,41 @@ function handleLocalApi(path, url, options) {
     in7.setDate(in7.getDate() + 7);
     const in7Str = todayStr(in7);
     const expiringSoon = ws.members
-      .filter(m => m.end_date >= today && m.end_date <= in7Str)
-      .sort((a, b) => a.end_date.localeCompare(b.end_date));
-    const recentPayments = [...ws.payments].sort((a, b) => b.id - a.id).slice(0, 6);
+      .filter(m => m.status === 'Active' && m.end_date >= today && m.end_date <= in7Str)
+      .sort((a, b) => a.end_date.localeCompare(b.end_date))
+      .slice(0, 5);
+    const recentPayments = [...ws.payments]
+      .sort((a, b) => b.id - a.id)
+      .slice(0, 6)
+      .map(p => {
+        const m = ws.members.find(x => x.id === p.member_id);
+        return { ...p, phone: m?.phone || '' };
+      });
+    const recentAttendance = ws.attendance
+      .filter(a => a.date === today)
+      .sort((a, b) => b.id - a.id)
+      .slice(0, 10)
+      .map(a => {
+        const m = ws.members.find(x => x.id === a.member_id);
+        return {
+          ...a,
+          phone: m?.phone || '',
+          member_status: m ? m.status : 'Active',
+          due_amount: m?.due_amount || 0
+        };
+      });
     return jsonRes({
       totalMembers: ws.members.length,
       activeMembers,
       expiredMembers,
+      feeDueMembers,
       todayAttendance,
-      pendingDues,
+      totalDue,
       monthlyRevenue,
-      expiringSoon,
+      recentAttendance,
       recentPayments,
-      recentAttendance: ws.attendance.filter(a => a.date === today).slice(-10).reverse()
+      expiringSoon,
+      today
     });
   }
 
@@ -251,15 +301,20 @@ function handleLocalApi(path, url, options) {
 
   // ---- Plans ----
   if (path === '/api/plans' && method === 'GET') {
-    return jsonRes(ws.plans);
+    return jsonRes([...ws.plans].sort((a, b) => a.duration_months - b.duration_months));
   }
   if (path === '/api/plans' && method === 'POST') {
+    const dur = Number(body.duration_months);
+    const amt = Number(body.amount);
+    if (!body.name || isNaN(dur) || dur < 1 || body.amount === undefined || body.amount === null || body.amount === '' || isNaN(amt) || amt < 0) {
+      return jsonRes({ error: 'Valid plan name, duration, and amount are required' }, 400);
+    }
     const plan = {
       id: ws.seq.plan++,
-      name: String(body.name || 'Custom Plan').trim(),
-      duration_months: Number(body.duration_months || 1),
-      amount: Number(body.amount || 0),
-      description: String(body.description || '')
+      name: String(body.name).trim(),
+      duration_months: dur,
+      amount: amt,
+      description: String(body.description || '').trim()
     };
     ws.plans.push(plan);
     saveWorkspace(user.id, ws);
@@ -269,18 +324,24 @@ function handleLocalApi(path, url, options) {
   if (planMatch) {
     const pid = Number(planMatch[1]);
     const idx = ws.plans.findIndex(p => p.id === pid);
-    if (method === 'PUT' && idx >= 0) {
+    if (idx < 0) return jsonRes({ error: 'Plan not found' }, 404);
+    if (method === 'PUT') {
+      const dur = Number(body.duration_months ?? ws.plans[idx].duration_months);
+      const amt = Number(body.amount ?? ws.plans[idx].amount);
+      if (!body.name || isNaN(dur) || dur < 1 || isNaN(amt) || amt < 0) {
+        return jsonRes({ error: 'Valid plan name, duration, and amount are required' }, 400);
+      }
       ws.plans[idx] = {
         ...ws.plans[idx],
-        name: body.name ?? ws.plans[idx].name,
-        duration_months: Number(body.duration_months ?? ws.plans[idx].duration_months),
-        amount: Number(body.amount ?? ws.plans[idx].amount),
-        description: body.description ?? ws.plans[idx].description
+        name: String(body.name).trim(),
+        duration_months: dur,
+        amount: amt,
+        description: String(body.description ?? ws.plans[idx].description ?? '').trim()
       };
       saveWorkspace(user.id, ws);
       return jsonRes(ws.plans[idx]);
     }
-    if (method === 'DELETE' && idx >= 0) {
+    if (method === 'DELETE') {
       ws.plans.splice(idx, 1);
       saveWorkspace(user.id, ws);
       return jsonRes({ success: true });
@@ -292,8 +353,8 @@ function handleLocalApi(path, url, options) {
     let list = [...ws.members];
     const search = (url.searchParams.get('search') || '').trim().toLowerCase();
     const status = (url.searchParams.get('status') || '').trim();
-    const from = url.searchParams.get('from');
-    const to = url.searchParams.get('to');
+    const startDate = url.searchParams.get('startDate') || url.searchParams.get('from');
+    const endDate = url.searchParams.get('endDate') || url.searchParams.get('to');
     if (search) {
       list = list.filter(m =>
         (m.name || '').toLowerCase().includes(search) ||
@@ -304,30 +365,50 @@ function handleLocalApi(path, url, options) {
     if (status === 'Active') list = list.filter(m => m.end_date >= today);
     else if (status === 'Expired') list = list.filter(m => m.end_date < today);
     else if (status === 'Due') list = list.filter(m => Number(m.due_amount || 0) > 0);
-    if (from) list = list.filter(m => (m.start_date || '') >= from);
-    if (to) list = list.filter(m => (m.start_date || '') <= to);
+    if (startDate && endDate) {
+      list = list.filter(m => (m.start_date || '') >= startDate && (m.start_date || '') <= endDate);
+    } else if (startDate) {
+      list = list.filter(m => (m.start_date || '') >= startDate);
+    } else if (endDate) {
+      list = list.filter(m => (m.start_date || '') <= endDate);
+    }
     list.sort((a, b) => b.id - a.id);
     return jsonRes(list);
   }
 
   if (path === '/api/members' && method === 'POST') {
+    if (!body.name || !body.phone || !body.plan_id || !body.start_date) {
+      return jsonRes({ error: 'Name, phone, plan, and start date are required' }, 400);
+    }
     const plan = ws.plans.find(p => p.id === Number(body.plan_id));
-    const planMonths = Number(body.plan_months || plan?.duration_months || 1);
+    if (!plan) return jsonRes({ error: 'Invalid plan selected' }, 400);
+
+    const planMonths = Number(plan.duration_months || 1);
     const startDate = body.start_date || today;
-    const endDate = body.end_date || addMonths(startDate, planMonths);
-    const totalFee = Number(body.total_fee ?? plan?.amount ?? 0);
-    const paidAmount = Number(body.paid_amount ?? 0);
+    const endDate = addMonths(startDate, planMonths);
+    const totalFee = Number(plan.amount || 0);
+    const rawPaid = Number(body.paid_now ?? body.paid_amount ?? 0);
+    if (isNaN(rawPaid) || rawPaid < 0) {
+      return jsonRes({ error: 'Invalid payment amount' }, 400);
+    }
+    const paidAmount = Math.min(rawPaid, totalFee);
     const dueAmount = Math.max(0, totalFee - paidAmount);
+
+    let codeNum = ws.seq.code++;
+    while (ws.members.some(m => m.member_code === `GYM-${codeNum}`)) {
+      codeNum = ws.seq.code++;
+    }
+
     const member = {
       id: ws.seq.member++,
-      member_code: `GYM-${ws.seq.code++}`,
+      member_code: `GYM-${codeNum}`,
       name: String(body.name || '').trim(),
       phone: String(body.phone || '').trim(),
-      email: body.email || '',
+      email: String(body.email || '').trim(),
       gender: body.gender || 'Male',
-      age: body.age ? Number(body.age) : null,
-      plan_id: plan?.id || body.plan_id || null,
-      plan_name: plan?.name || body.plan_name || 'Custom Plan',
+      age: Math.max(0, Number(body.age) || 0),
+      plan_id: plan.id,
+      plan_name: plan.name,
       plan_months: planMonths,
       start_date: startDate,
       end_date: endDate,
@@ -335,15 +416,16 @@ function handleLocalApi(path, url, options) {
       paid_amount: paidAmount,
       due_amount: dueAmount,
       status: endDate < today ? 'Expired' : 'Active',
-      emergency_contact: body.emergency_contact || '',
-      notes: body.notes || '',
+      emergency_contact: String(body.emergency_contact || '').trim(),
+      notes: String(body.notes || '').trim(),
       created_at: new Date().toISOString()
     };
     ws.members.push(member);
     if (paidAmount > 0) {
+      const { id: payId, invoice_no } = nextInvoiceNo(ws);
       ws.payments.push({
-        id: ws.seq.payment++,
-        invoice_no: `INV-${String(ws.seq.payment).padStart(4, '0')}`,
+        id: payId,
+        invoice_no,
         member_id: member.id,
         member_code: member.member_code,
         member_name: member.name,
@@ -351,7 +433,7 @@ function handleLocalApi(path, url, options) {
         payment_date: startDate,
         payment_mode: body.payment_mode || 'Cash',
         plan_name: member.plan_name,
-        notes: 'Initial membership payment',
+        notes: 'Initial joining payment',
         created_at: new Date().toISOString()
       });
     }
@@ -365,25 +447,36 @@ function handleLocalApi(path, url, options) {
     const member = ws.members.find(m => m.id === mid);
     if (!member) return jsonRes({ error: 'Member not found' }, 404);
     const plan = ws.plans.find(p => p.id === Number(body.plan_id));
-    const months = Number(body.plan_months || plan?.duration_months || 1);
-    const startDate = body.start_date || (member.end_date >= today ? member.end_date : today);
-    const endDate = addMonths(startDate, months);
-    const totalFee = Number(body.total_fee ?? plan?.amount ?? 0);
-    const paidAmount = Number(body.paid_amount ?? totalFee);
-    member.plan_id = plan?.id || member.plan_id;
-    member.plan_name = plan?.name || member.plan_name;
+    if (!plan) return jsonRes({ error: 'Invalid plan' }, 400);
+
+    const months = Number(plan.duration_months || 1);
+    const effectiveStart = body.start_date || (member.end_date > today ? member.end_date : today);
+    const endDate = addMonths(effectiveStart, months);
+    const planAmount = Number(plan.amount || 0);
+    const paidAmount = Number(body.paid_now ?? body.paid_amount ?? 0);
+    if (isNaN(paidAmount) || paidAmount < 0) {
+      return jsonRes({ error: 'Invalid payment amount' }, 400);
+    }
+
+    const newTotalFee = Number(member.total_fee || 0) + planAmount;
+    const newPaidAmount = Number(member.paid_amount || 0) + paidAmount;
+    const newDueAmount = Math.max(0, newTotalFee - newPaidAmount);
+
+    member.plan_id = plan.id;
+    member.plan_name = plan.name;
     member.plan_months = months;
-    member.start_date = startDate;
+    member.start_date = effectiveStart;
     member.end_date = endDate;
-    member.total_fee = totalFee;
-    member.paid_amount = Number(member.paid_amount || 0) + paidAmount;
-    member.due_amount = Math.max(0, Number(member.due_amount || 0) + (totalFee - paidAmount));
+    member.total_fee = newTotalFee;
+    member.paid_amount = newPaidAmount;
+    member.due_amount = newDueAmount;
     member.status = endDate < today ? 'Expired' : 'Active';
-    let payment = null;
+
     if (paidAmount > 0) {
-      payment = {
-        id: ws.seq.payment++,
-        invoice_no: `INV-${String(ws.seq.payment).padStart(4, '0')}`,
+      const { id: payId, invoice_no } = nextInvoiceNo(ws);
+      ws.payments.push({
+        id: payId,
+        invoice_no,
         member_id: member.id,
         member_code: member.member_code,
         member_name: member.name,
@@ -391,13 +484,12 @@ function handleLocalApi(path, url, options) {
         payment_date: today,
         payment_mode: body.payment_mode || 'Cash',
         plan_name: member.plan_name,
-        notes: body.notes || 'Plan renewal',
+        notes: body.notes || 'Plan Renewal',
         created_at: new Date().toISOString()
-      };
-      ws.payments.push(payment);
+      });
     }
     saveWorkspace(user.id, ws);
-    return jsonRes({ member, payment });
+    return jsonRes(member);
   }
 
   const memberMatch = path.match(/^\/api\/members\/(\d+)$/);
@@ -408,17 +500,32 @@ function handleLocalApi(path, url, options) {
     if (method === 'GET') {
       const m = ws.members[idx];
       return jsonRes({
-        ...m,
-        attendance: ws.attendance.filter(a => a.member_id === mid).sort((a, b) => b.id - a.id),
-        payments: ws.payments.filter(p => p.member_id === mid).sort((a, b) => b.id - a.id)
+        member: m,
+        attendance: ws.attendance
+          .filter(a => a.member_id === mid)
+          .sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id)
+          .slice(0, 50),
+        payments: ws.payments
+          .filter(p => p.member_id === mid)
+          .sort((a, b) => b.payment_date.localeCompare(a.payment_date) || b.id - a.id)
+          .map(p => ({ ...p, phone: m.phone || '' }))
       });
     }
     if (method === 'PUT') {
+      if (!body.name || !body.phone) {
+        return jsonRes({ error: 'Name and phone are required' }, 400);
+      }
       const cur = ws.members[idx];
-      const next = { ...cur, ...body };
-      next.total_fee = Number(next.total_fee ?? cur.total_fee);
-      next.paid_amount = Number(next.paid_amount ?? cur.paid_amount);
-      next.due_amount = Math.max(0, Number(body.due_amount ?? (next.total_fee - next.paid_amount)));
+      const next = {
+        ...cur,
+        name: String(body.name).trim(),
+        phone: String(body.phone).trim(),
+        email: String(body.email ?? cur.email ?? '').trim(),
+        gender: body.gender || cur.gender || 'Male',
+        age: Math.max(0, Number(body.age ?? cur.age) || 0),
+        emergency_contact: String(body.emergency_contact ?? cur.emergency_contact ?? '').trim(),
+        notes: String(body.notes ?? cur.notes ?? '').trim()
+      };
       next.status = computeMemberStatus(next);
       ws.members[idx] = next;
       saveWorkspace(user.id, ws);
@@ -429,38 +536,55 @@ function handleLocalApi(path, url, options) {
       ws.attendance = ws.attendance.filter(a => a.member_id !== mid);
       ws.payments = ws.payments.filter(p => p.member_id !== mid);
       saveWorkspace(user.id, ws);
-      return jsonRes({ success: true });
+      return jsonRes({ success: true, message: 'Member deleted' });
     }
   }
 
   // ---- Attendance ----
   if (path === '/api/attendance' && method === 'GET') {
     const date = url.searchParams.get('date');
-    const from = url.searchParams.get('from');
-    const to = url.searchParams.get('to');
+    const startDate = url.searchParams.get('startDate') || url.searchParams.get('from');
+    const endDate = url.searchParams.get('endDate') || url.searchParams.get('to');
     let list = [...ws.attendance];
-    if (date) list = list.filter(a => a.date === date);
-    if (from) list = list.filter(a => a.date >= from);
-    if (to) list = list.filter(a => a.date <= to);
+    if (startDate && endDate) {
+      list = list.filter(a => a.date >= startDate && a.date <= endDate);
+    } else if (date) {
+      list = list.filter(a => a.date === date);
+    } else {
+      if (startDate) list = list.filter(a => a.date >= startDate);
+      if (endDate) list = list.filter(a => a.date <= endDate);
+    }
     list = list.map(a => {
       const m = ws.members.find(x => x.id === a.member_id);
-      return { ...a, phone: m?.phone || '', status: m ? computeMemberStatus(m) : 'Active', due_amount: m?.due_amount || 0 };
-    }).sort((a, b) => b.id - a.id);
+      return {
+        ...a,
+        phone: m?.phone || '',
+        member_status: m ? computeMemberStatus(m) : 'Active',
+        due_amount: m?.due_amount || 0,
+        plan_name: m?.plan_name || '',
+        end_date: m?.end_date || ''
+      };
+    }).sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
     return jsonRes(list);
   }
 
   if (path === '/api/attendance/checkin' && method === 'POST') {
-    const q = String(body.query || body.member_code || body.code || '').trim().toLowerCase();
-    const member = ws.members.find(m =>
-      String(m.member_code).toLowerCase() === q ||
-      String(m.phone).toLowerCase() === q ||
-      String(m.name).toLowerCase().includes(q)
-    );
-    if (!member) return jsonRes({ error: 'Member not found for that code, phone, or name.' }, 404);
+    const rawId = String(body.identifier ?? body.query ?? body.member_code ?? body.code ?? '').trim();
+    if (!rawId) {
+      return jsonRes({ error: 'Member code or ID is required' }, 400);
+    }
+    const member = findLocalMember(ws, rawId);
+    if (!member) {
+      return jsonRes({ error: 'Member not found. Please check code or phone.' }, 404);
+    }
     const already = ws.attendance.find(a => a.member_id === member.id && a.date === today);
-    const status = computeMemberStatus(member);
     if (already) {
-      return jsonRes({ alreadyCheckedIn: true, message: `${member.name} already checked in today at ${already.check_in_time}.`, member, record: already, expired: status === 'Expired', hasDue: Number(member.due_amount || 0) > 0 });
+      return jsonRes({
+        error: `Member ${member.name} (${member.member_code}) is ALREADY marked present today at ${already.check_in_time}`,
+        alreadyMarked: true,
+        attendance: already,
+        member
+      }, 400);
     }
     const record = {
       id: ws.seq.attendance++,
@@ -474,34 +598,72 @@ function handleLocalApi(path, url, options) {
     };
     ws.attendance.push(record);
     saveWorkspace(user.id, ws);
-    return jsonRes({ success: true, record, member, expired: status === 'Expired', hasDue: Number(member.due_amount || 0) > 0 }, 201);
+    const isExpired = member.end_date < today || member.status === 'Expired';
+    const isFeeDue = Number(member.due_amount || 0) > 0;
+    return jsonRes({
+      success: true,
+      message: `Check-in recorded for ${member.name}`,
+      attendance: record,
+      member,
+      warnings: {
+        isExpired,
+        isFeeDue,
+        dueAmount: member.due_amount,
+        endDate: member.end_date
+      }
+    });
   }
 
   if (path === '/api/attendance/import' && method === 'POST') {
     const rows = Array.isArray(body.records) ? body.records : [];
-    let imported = 0;
-    for (const r of rows) {
-      const code = String(r.member_code || r.code || r.phone || '').trim().toLowerCase();
-      const member = ws.members.find(m =>
-        String(m.member_code).toLowerCase() === code ||
-        String(m.phone).toLowerCase() === code ||
-        String(m.name).toLowerCase() === code
-      );
-      if (!member) continue;
+    if (rows.length === 0) {
+      return jsonRes({ error: 'No attendance records provided for import.' }, 400);
+    }
+    let importedCount = 0;
+    let skippedDuplicates = 0;
+    let unmatchedCount = 0;
+    const unmatchedSet = new Set();
+
+    for (const rec of rows) {
+      const rawId = String(rec.identifier ?? rec.member_code ?? rec.code ?? rec.phone ?? '').trim();
+      const date = String(rec.date || '').trim();
+      const time = String(rec.time ?? rec.check_in_time ?? '08:00 AM').trim();
+      const recMethod = String(rec.method || 'PUNCH_MACHINE').trim();
+      if (!rawId || !date) continue;
+
+      const member = findLocalMember(ws, rawId);
+      if (!member) {
+        unmatchedCount++;
+        unmatchedSet.add(rawId);
+        continue;
+      }
+
+      const existing = ws.attendance.find(a => a.member_id === member.id && a.date === date);
+      if (existing) {
+        skippedDuplicates++;
+        continue;
+      }
+
       ws.attendance.push({
         id: ws.seq.attendance++,
         member_id: member.id,
         member_code: member.member_code,
         member_name: member.name,
-        date: r.date || today,
-        check_in_time: r.check_in_time || r.time || nowTimeStr(),
-        method: r.method || 'Import',
+        date,
+        check_in_time: time,
+        method: recMethod,
         created_at: new Date().toISOString()
       });
-      imported++;
+      importedCount++;
     }
     saveWorkspace(user.id, ws);
-    return jsonRes({ success: true, imported, skipped: rows.length - imported });
+    return jsonRes({
+      success: true,
+      importedCount,
+      skippedDuplicates,
+      unmatchedCount,
+      unmatchedIdentifiers: Array.from(unmatchedSet).slice(0, 20)
+    });
   }
 
   const attMatch = path.match(/^\/api\/attendance\/(\d+)$/);
@@ -509,30 +671,42 @@ function handleLocalApi(path, url, options) {
     const aid = Number(attMatch[1]);
     ws.attendance = ws.attendance.filter(a => a.id !== aid);
     saveWorkspace(user.id, ws);
-    return jsonRes({ success: true });
+    return jsonRes({ success: true, message: 'Attendance record deleted' });
   }
 
   // ---- Payments ----
   if (path === '/api/payments' && method === 'GET') {
-    const from = url.searchParams.get('from');
-    const to = url.searchParams.get('to');
+    const memberId = url.searchParams.get('member_id');
+    const startDate = url.searchParams.get('startDate') || url.searchParams.get('from');
+    const endDate = url.searchParams.get('endDate') || url.searchParams.get('to');
     let list = [...ws.payments];
-    if (from) list = list.filter(p => (p.payment_date || '') >= from);
-    if (to) list = list.filter(p => (p.payment_date || '') <= to);
-    list.sort((a, b) => b.id - a.id);
+    if (memberId) list = list.filter(p => Number(p.member_id) === Number(memberId));
+    if (startDate && endDate) {
+      list = list.filter(p => (p.payment_date || '') >= startDate && (p.payment_date || '') <= endDate);
+    } else {
+      if (startDate) list = list.filter(p => (p.payment_date || '') >= startDate);
+      if (endDate) list = list.filter(p => (p.payment_date || '') <= endDate);
+    }
+    list = list
+      .map(p => {
+        const m = ws.members.find(x => x.id === p.member_id);
+        return { ...p, phone: m?.phone || '', end_date: m?.end_date || '' };
+      })
+      .sort((a, b) => b.payment_date.localeCompare(a.payment_date) || b.id - a.id);
     return jsonRes(list);
   }
 
   if (path === '/api/payments' && method === 'POST') {
     const member = ws.members.find(m => m.id === Number(body.member_id));
     if (!member) return jsonRes({ error: 'Member not found' }, 404);
-    const amount = Number(body.amount || 0);
-    if (amount <= 0) return jsonRes({ error: 'Amount must be greater than 0.' }, 400);
-    member.paid_amount = Number(member.paid_amount || 0) + amount;
-    member.due_amount = Math.max(0, Number(member.due_amount || 0) - amount);
+    const amount = Number(body.amount);
+    if (isNaN(amount) || amount <= 0) {
+      return jsonRes({ error: 'Valid member and positive payment amount are required' }, 400);
+    }
+    const { id: payId, invoice_no } = nextInvoiceNo(ws);
     const payment = {
-      id: ws.seq.payment++,
-      invoice_no: `INV-${String(ws.seq.payment).padStart(4, '0')}`,
+      id: payId,
+      invoice_no,
       member_id: member.id,
       member_code: member.member_code,
       member_name: member.name,
@@ -540,12 +714,18 @@ function handleLocalApi(path, url, options) {
       payment_date: body.payment_date || today,
       payment_mode: body.payment_mode || 'Cash',
       plan_name: member.plan_name,
-      notes: body.notes || 'Fee payment',
+      notes: String(body.notes || 'Fee Collection').trim(),
       created_at: new Date().toISOString()
     };
     ws.payments.push(payment);
+    member.paid_amount = Number(member.paid_amount || 0) + amount;
+    member.due_amount = Math.max(0, Number(member.total_fee || 0) - member.paid_amount);
     saveWorkspace(user.id, ws);
-    return jsonRes(payment, 201);
+    return jsonRes({
+      success: true,
+      payment: { ...payment, phone: member.phone || '' },
+      updatedDue: member.due_amount
+    }, 201);
   }
 
   return jsonRes({ error: `Not found: ${method} ${path}` }, 404);
