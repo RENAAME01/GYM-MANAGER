@@ -8,7 +8,6 @@ import { db, initDB, getLocalTodayDate } from './db.js';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-// Initialize Database
 initDB();
 
 const app = express();
@@ -17,7 +16,6 @@ const PORT = process.env.PORT || 5000;
 app.use(cors());
 app.use(express.json());
 
-// Serve static frontend build if present
 const frontendDist = path.join(__dirname, '../frontend/dist');
 if (fs.existsSync(frontendDist)) {
   app.use(express.static(frontendDist));
@@ -58,7 +56,6 @@ function generateInvoiceNo() {
   return `INV-${num}`;
 }
 
-// Helper to auto-update member status based on end_date and fee
 function updateMemberStatuses() {
   const today = getLocalTodayDate();
   const members = db.prepare('SELECT id, end_date, total_fee, paid_amount, status FROM members').all();
@@ -76,7 +73,6 @@ function updateMemberStatuses() {
   }
 }
 
-// ---------------- DASHBOARD API ----------------
 app.get('/api/dashboard', (req, res) => {
   try {
     updateMemberStatuses();
@@ -133,7 +129,6 @@ app.get('/api/dashboard', (req, res) => {
   }
 });
 
-// ---------------- MEMBERS API ----------------
 app.get('/api/members', (req, res) => {
   try {
     updateMemberStatuses();
@@ -200,14 +195,11 @@ app.post('/api/members', (req, res) => {
       return res.status(400).json({ error: 'Name, phone, plan, and start date are required' });
     }
 
-    // Get Plan details
     const plan = db.prepare('SELECT * FROM plans WHERE id = ?').get(plan_id);
     if (!plan) return res.status(400).json({ error: 'Invalid plan selected' });
 
-    // Calculate End Date safely without timezone or day-overflow shifts
     const end_date = addMonths(start_date, plan.duration_months);
 
-    // Generate Unique Member Code
     const member_code = generateMemberCode();
 
     const total_fee = Number(plan.amount);
@@ -338,7 +330,6 @@ app.delete('/api/members/:id', (req, res) => {
   }
 });
 
-// ---------------- ATTENDANCE API ----------------
 app.get('/api/attendance', (req, res) => {
   try {
     const { date, startDate, endDate } = req.query;
@@ -511,7 +502,6 @@ app.delete('/api/attendance/:id', (req, res) => {
   }
 });
 
-// ---------------- PAYMENTS API ----------------
 app.get('/api/payments', (req, res) => {
   try {
     const { member_id, startDate, endDate } = req.query;
@@ -558,7 +548,6 @@ app.post('/api/payments', (req, res) => {
     const invoice_no = generateInvoiceNo();
     const date = payment_date || getLocalTodayDate();
 
-    // Insert payment
     db.prepare(`
       INSERT INTO payments (invoice_no, member_id, member_code, member_name, amount, payment_date, payment_mode, plan_name, notes)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -586,7 +575,6 @@ app.post('/api/payments', (req, res) => {
   }
 });
 
-// ---------------- PLANS API ----------------
 app.get('/api/plans', (req, res) => {
   try {
     const plans = db.prepare('SELECT * FROM plans ORDER BY duration_months ASC').all();
@@ -642,7 +630,6 @@ app.delete('/api/plans/:id', (req, res) => {
   }
 });
 
-// ---------------- SETTINGS API ----------------
 app.get('/api/settings', (req, res) => {
   try {
     const rows = db.prepare('SELECT * FROM settings').all();
@@ -669,7 +656,6 @@ app.put('/api/settings', (req, res) => {
   }
 });
 
-// Fallback for SPA routing
 app.get('*', (req, res) => {
   const indexHtml = path.join(frontendDist, 'index.html');
   if (fs.existsSync(indexHtml)) {

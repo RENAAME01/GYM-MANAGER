@@ -16,7 +16,6 @@ export function getLocalTodayDate(d = new Date()) {
   return `${year}-${month}-${day}`;
 }
 
-// Initialize Tables
 export function initDB() {
   db.exec(`
     CREATE TABLE IF NOT EXISTS settings (
@@ -82,7 +81,6 @@ export function initDB() {
     );
   `);
 
-  // Default settings if not exist
   const existingGymName = db.prepare('SELECT value FROM settings WHERE key = ?').get('gym_name');
   if (!existingGymName) {
     const insertSetting = db.prepare('INSERT INTO settings (key, value) VALUES (?, ?)');
@@ -94,7 +92,6 @@ export function initDB() {
     insertSetting.run('currency', '₹');
   }
 
-  // Default plans if none exist
   const planCount = db.prepare('SELECT COUNT(*) as count FROM plans').get();
   if (planCount && planCount.count === 0) {
     const insertPlan = db.prepare('INSERT INTO plans (name, duration_months, amount, description) VALUES (?, ?, ?, ?)');
@@ -104,13 +101,11 @@ export function initDB() {
     insertPlan.run('Annual VIP', 12, 9000, '12 Months All Access + Diet + Locker');
   }
 
-  // Insert seed members if empty
   const memberCount = db.prepare('SELECT COUNT(*) as count FROM members').get();
   if (memberCount && memberCount.count === 0) {
     const today = new Date();
     const formatDate = (d) => getLocalTodayDate(d);
 
-    // Seed 1: Rahul Sharma (Active, Fully Paid)
     const m1Start = new Date(today);
     m1Start.setDate(today.getDate() - 10);
     const m1End = new Date(m1Start);
@@ -129,7 +124,6 @@ export function initDB() {
       2700, 2700, 0, 'Active', '9811122233 (Father)', 'Morning Batch (6 AM - 8 AM)'
     );
 
-    // Seed 2: Priya Patel (Due fee)
     const m2Start = new Date(today);
     m2Start.setDate(today.getDate() - 5);
     const m2End = new Date(m2Start);
@@ -141,7 +135,6 @@ export function initDB() {
       1000, 500, 500, 'Active', '9822233344 (Mother)', 'Evening Cardio Batch'
     );
 
-    // Seed 3: Amit Kumar (Expired)
     const m3Start = new Date(today);
     m3Start.setDate(today.getDate() - 40);
     const m3End = new Date(today);
@@ -153,7 +146,6 @@ export function initDB() {
       1000, 1000, 0, 'Expired', '9900011122', 'Needs Renewal Call'
     );
 
-    // Seed payment for Rahul
     const insertPayment = db.prepare(`
       INSERT INTO payments (invoice_no, member_id, member_code, member_name, amount, payment_date, payment_mode, plan_name, notes)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -161,7 +153,6 @@ export function initDB() {
     insertPayment.run('INV-1001', 1, 'GYM-101', 'Rahul Sharma', 2700, formatDate(m1Start), 'UPI', 'Quarterly Saver', 'Full Payment Received');
     insertPayment.run('INV-1002', 2, 'GYM-102', 'Priya Patel', 500, formatDate(m2Start), 'Cash', 'Monthly Standard', 'Part Payment');
 
-    // Seed attendance for today
     const nowTime = new Date().toLocaleTimeString('en-IN', { hour12: true });
     const insertAtt = db.prepare(`
       INSERT INTO attendance (member_id, member_code, member_name, date, check_in_time, method)

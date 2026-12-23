@@ -21,7 +21,6 @@ export default function App() {
   const [settings, setSettings] = useState(null);
   const [plans, setPlans] = useState([]);
 
-  // Modals state
   const [isQRScannerOpen, setIsQRScannerOpen] = useState(false);
   const [activeIDCardMember, setActiveIDCardMember] = useState(null);
   const [activeInvoicePayment, setActiveInvoicePayment] = useState(null);
@@ -32,11 +31,9 @@ export default function App() {
   const [isPunchImportModalOpen, setIsPunchImportModalOpen] = useState(false);
   const [attendanceRefreshKey, setAttendanceRefreshKey] = useState(0);
 
-  // Export Modal state
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
   const [exportDataType, setExportDataType] = useState('attendance');
 
-  // Fetch initial system settings, dashboard stats and plans
   const fetchGlobalData = async () => {
     try {
       const [dashRes, setRes, plansRes] = await Promise.all([
@@ -63,7 +60,6 @@ export default function App() {
     if (currentUser) fetchGlobalData();
   }, [currentUser]);
 
-  // When tab changes or attendance imports complete, refresh dashboard stats if on dashboard
   useEffect(() => {
     if (currentUser && activeTab === 'dashboard') {
       fetch('/api/dashboard')
@@ -101,7 +97,6 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-zinc-950 text-zinc-100 flex flex-col">
-      {/* Navigation Bar */}
       <Navbar
         activeTab={activeTab}
         setActiveTab={setActiveTab}
@@ -113,7 +108,6 @@ export default function App() {
         onLogout={handleLogout}
       />
 
-      {/* Main Content Area */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6 pb-8">
         {activeTab === 'dashboard' && (
           <Dashboard
@@ -185,7 +179,6 @@ export default function App() {
         )}
       </main>
 
-      {/* Global Export Modal (CSV / PDF with Range Selection) */}
       <ExportModal
         isOpen={isExportModalOpen}
         onClose={() => setIsExportModalOpen(false)}
@@ -193,28 +186,24 @@ export default function App() {
         defaultDataType={exportDataType}
       />
 
-      {/* Biometric Punch Machine Import Modal */}
       <PunchImportModal
         isOpen={isPunchImportModalOpen}
         onClose={() => setIsPunchImportModalOpen(false)}
         onImportSuccess={() => setAttendanceRefreshKey(k => k + 1)}
       />
 
-      {/* Global QR Code Scanner Modal */}
       <QRScannerModal
         isOpen={isQRScannerOpen}
         onClose={() => setIsQRScannerOpen(false)}
         onScanSuccess={handleScanSuccess}
       />
 
-      {/* Global ID Card Modal with Printable QR Code */}
       <IDCardModal
         member={activeIDCardMember}
         settings={settings}
         onClose={() => setActiveIDCardMember(null)}
       />
 
-      {/* Global Invoice / Fee Receipt Modal */}
       <InvoiceModal
         payment={activeInvoicePayment}
         settings={settings}

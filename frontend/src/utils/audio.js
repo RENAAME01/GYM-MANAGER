@@ -1,4 +1,4 @@
-// Web Audio API sound generator for instant feedback without external audio files
+// Web Audio beep generator (no external sound files)
 export function playSuccessSound() {
   try {
     const ctx = new (window.AudioContext || window.webkitAudioContext)();
@@ -6,8 +6,8 @@ export function playSuccessSound() {
     const gain = ctx.createGain();
 
     osc.type = 'sine';
-    osc.frequency.setValueAtTime(587.33, ctx.currentTime); // D5
-    osc.frequency.setValueAtTime(880, ctx.currentTime + 0.1); // A5
+    osc.frequency.setValueAtTime(587.33, ctx.currentTime);
+    osc.frequency.setValueAtTime(880, ctx.currentTime + 0.1);
 
     gain.gain.setValueAtTime(0.2, ctx.currentTime);
     gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.35);
