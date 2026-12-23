@@ -1,23 +1,21 @@
 # Changelog
 
-All notable changes to **GYM-MANAGER** are documented in this file.
+## 1.1.1 - 2026-12-22
+- fix(`apiAdapter`): align local check-in, member add/renew (`paid_now`), dashboard (`totalDue`, `feeDueMembers`, `today`), payments, member profile, punch import, and `startDate`/`endDate` filter contracts with Express backend
+- feat(`android`): add WebView wrapper with camera permission for QR scanning, file chooser, and back navigation
+- feat(`android`): add monochrome dumbbell launcher icons (all mipmap densities + adaptive vectors)
+- feat(`web`): add direct `/gym-manager.apk` download link in `AuthScreen` and `Navbar` plus Netlify attachment headers
+- ci: add GitHub Actions workflow to build and publish `frontend/public/gym-manager.apk`
+- chore: remove stray cache folder, rewrite README, trim obvious comments
 
-## [1.1.0] - 2026-12-21
+## 1.1.0 - 2026-12-21
+- feat: add `AuthScreen` for per-user gym workspaces (`localStorage` in static mode, `VITE_API_URL` for remote backend)
+- feat: add sign-out / switch gym action in `Navbar`
+- chore: add `netlify.toml`, `_redirects`, `_headers` (`camera=(self)`), and Cloudflare/Netlify setup guide
 
-### Added
-- **Custom Multi-User Gym Accounts (`AuthScreen.jsx`):** Anyone can sign up with their own Gym Name, Owner Name, Email/Username & Password and get a completely isolated gym workspace
-- **Switch Gym / Sign Out (`Navbar.jsx`):** Quickly switch between gym workspaces from the menu
-- **Hybrid Multi-Tenant API Adapter (`apiAdapter.js`):** Runs standalone in-browser on Netlify with isolated per-user `localStorage` databases, or connects to a shared Express + SQLite backend via `VITE_API_URL`
-- **Netlify & Cloudflare Subdomain Setup:** Added `netlify.toml`, `frontend/public/_redirects`, `frontend/public/_headers` (with `camera=(self)` for QR scanner), and `CLOUDFLARE_NETLIFY_SETUP.md`
-
-## [1.0.0] - 2026-12-21
-
-### Added
-- **Initial GYM-MANAGER release** with React 18, Vite, Tailwind CSS, Express, and SQLite
-- **Live Dashboard:** Active/expired members, today's attendance, pending dues, monthly revenue, and 7-day expiry alerts
-- **Attendance System:** Instant search check-in, live camera QR scanner (`html5-qrcode`), audio beep feedback, and attendance history
-- **Member Management:** Member profiles, auto-calculated plan expiry, single-click renewals, and printable QR ID cards
-- **Fees & Invoices:** Pending dues tracking, 1-click WhatsApp fee reminders, Cash/UPI/Card collection, and printable PDF receipts
-- **Membership Plans:** Flexible custom plan builder (1/3/6/12 months or custom duration)
-- **Data Exports (CSV & PDF):** Filtered exports for Attendance, Payments/Invoices, and Member Directory by custom date range
-- **Clean Repo & Privacy:** Excluded `node_modules/`, `frontend/dist/`, `.env`, and local SQLite `gym.db` member database from git tracking
+## 1.0.0 - 2026-12-21
+- feat: initial release with React/Vite/Tailwind frontend and Express + `node:sqlite` backend
+- feat: dashboard stats, manual & QR attendance check-in, audio beeps, and punch log import
+- feat: member CRUD, renewals, printable QR ID cards, plans, fee collection, receipts, and WhatsApp reminders
+- feat: CSV/PDF exports with date range filters
+- chore: ignore `node_modules/`, `dist/`, `.env`, and local `*.db` files

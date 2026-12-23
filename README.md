@@ -1,90 +1,52 @@
-# GYM-MANAGER (v1.1.0)
+# GYM-MANAGER
 
-Modern, multi-user Gym Attendance & Fee Management System built with **React 18, Vite, Tailwind CSS, Express, and SQLite** — **ready to host on Netlify + Cloudflare subdomain** with custom per-user gym accounts!
+Gym attendance, member, and fee management app built with **React 18, Vite, Tailwind CSS, Express, and `node:sqlite`**. Runs locally with SQLite, on Netlify with per-user browser storage, or as an Android WebView APK.
 
-- **Repository:** [github.com/RENAAME01/GYM-MANAGER](https://github.com/RENAAME01/GYM-MANAGER)
-- **Version:** `v1.1.0` (see [CHANGELOG.md](CHANGELOG.md))
-- **Deployment Guide:** [CLOUDFLARE_NETLIFY_SETUP.md](CLOUDFLARE_NETLIFY_SETUP.md)
-- **License:** [MIT License](LICENSE)
+- **Version:** `v1.1.1` ([CHANGELOG.md](CHANGELOG.md))
+- **Deployment:** [CLOUDFLARE_NETLIFY_SETUP.md](CLOUDFLARE_NETLIFY_SETUP.md)
+- **License:** [MIT](LICENSE)
 
 ## Screenshots
 
-| Create Gym / Sign In | Attendance & Check-in Dashboard |
+| Auth | Dashboard & Check-in |
 | :---: | :---: |
-| ![GYM-MANAGER Auth Screen](screenshots/auth.png) | ![GYM-MANAGER Attendance & Check-in Dashboard](screenshots/dashboard.png) |
+| ![Auth Screen](screenshots/auth.png) | ![Dashboard](screenshots/dashboard.png) |
 
-## Features
+## What it does
 
-- **Custom Gym Accounts (Multi-User)** — Anyone can create their own account (Gym Name, Owner Name, Email/Username & Password) and get a completely isolated gym workspace on the web
-- **Netlify + Cloudflare Ready** — Includes `netlify.toml`, `_redirects`, `_headers` (with camera permission for QR scanning), and step-by-step [CLOUDFLARE_NETLIFY_SETUP.md](CLOUDFLARE_NETLIFY_SETUP.md)
-- **Hybrid Storage Adapter** — Works standalone on Netlify (private per-user workspace) OR connects to your Express + SQLite backend via `VITE_API_URL` (e.g. Cloudflare Tunnel)
+- **Accounts** — Create a gym workspace with name, owner, email/username, and password. On Netlify (without `VITE_API_URL`) each account stores data in its own `localStorage` namespace.
+- **Dashboard** — Active/expired counts, today's check-ins, pending dues, monthly revenue, and 7-day expiry list.
+- **Attendance** — Check in by member code (`GYM-101`), phone, or name, or scan QR codes via `html5-qrcode` with Web Audio beep feedback. Also supports bulk CSV punch log import.
+- **Members** — Add/edit profiles, auto-calculated expiry dates, renewals, attendance/payment history, and printable QR ID cards.
+- **Fees & Invoices** — Track dues, collect payments (Cash / UPI / Card), print receipts, and open prefilled WhatsApp reminders.
+- **Plans** — Custom plan durations and pricing.
+- **Exports** — CSV and PDF exports (`jspdf`) for attendance, payments, and members filtered by date range.
+- **Android APK** — WebView wrapper in `android/` with camera permission for QR scanning, dumbbell launcher icons, and a GitHub Actions workflow that builds and drops `frontend/public/gym-manager.apk` for direct download from the site.
 
-- **Live Dashboard** — Real-time overview of active members, expired members, today's footfall, pending dues, monthly revenue, and 7-day expiry alerts
-- **Attendance & QR Check-in** — Instant check-in by Member Code (`GYM-101`), phone number, or name, plus a live camera QR scanner (`html5-qrcode`) and Web Audio beep feedback
-- **Punch Import** — Bulk import attendance punch logs
-- **Member Management** — Add/edit member profiles with auto-calculated expiry dates, single-click renewals, full attendance/payment history, and **printable QR ID cards**
-- **Fee & Invoice Management** — Track pending dues, collect fees (Cash / UPI / Card), generate printable receipts, and send **1-click WhatsApp fee reminders**
-- **Membership Plans** — Create and customize 1, 3, 6, 12-month or custom-duration plans
-- **CSV & PDF Reports** — Export Attendance Logs, Payment/Invoice Records, and Member Directory filtered by Today, Last 7 Days, Last 30 Days, All Time, or custom date range
-- **Zero-Config Local Database** — Uses built-in SQLite (`backend/gym.db`) with automatic initialization on first start
-
-## Project Structure
+## Structure
 
 ```text
 GYM-MANAGER/
+├── .github/workflows/build-android-apk.yml
+├── android/                  # WebView wrapper + launcher icons
 ├── backend/
-│   ├── server.js              # Express API server & static frontend serving
-│   ├── db.js                  # SQLite schema & initialization
-│   ├── package.json
-│   └── package-lock.json
+│   ├── server.js             # Express API + static frontend server
+│   └── db.js                 # SQLite schema and seed data
 ├── frontend/
-│   ├── index.html
-│   ├── package.json
-│   ├── vite.config.js
-│   ├── tailwind.config.js
-│   ├── postcss.config.js
+│   ├── public/               # Netlify _redirects, _headers, built APK
 │   └── src/
-│       ├── App.jsx
-│       ├── main.jsx
-│       ├── index.css
-│       ├── components/
-│       │   ├── AuthScreen.jsx
-│       │   ├── Dashboard.jsx
-│       │   ├── Attendance.jsx
-│       │   ├── Members.jsx
-│       │   ├── Fees.jsx
-│       │   ├── Plans.jsx
-│       │   ├── Settings.jsx
-│       │   ├── Navbar.jsx
-│       │   ├── QRScannerModal.jsx
-│       │   ├── IDCardModal.jsx
-│       │   ├── InvoiceModal.jsx
-│       │   ├── ExportModal.jsx
-│       │   └── PunchImportModal.jsx
-│       └── utils/
-│           ├── apiAdapter.js
-│           ├── audio.js
-│           ├── dateUtils.js
-│           └── exportUtils.js
+│       ├── components/       # Screens and modals
+│       └── utils/            # apiAdapter, audio, dateUtils, exportUtils
 ├── screenshots/
-│   ├── auth.png
-│   └── dashboard.png
 ├── CLOUDFLARE_NETLIFY_SETUP.md
 ├── netlify.toml
-├── start.bat                  # 1-click Windows launcher
-├── .gitignore
-├── CHANGELOG.md
-├── LICENSE
-└── README.md
+├── start.bat                 # Windows launcher
+└── CHANGELOG.md
 ```
 
-## Setup & How to Use
+## Local setup
 
-### Prerequisites
-
-- **Node.js 22+** (required for built-in `node:sqlite`)
-
-### 1. Clone & Install
+Requires **Node.js 22+** (for built-in `node:sqlite`).
 
 ```bash
 git clone https://github.com/RENAAME01/GYM-MANAGER.git
@@ -94,41 +56,28 @@ cd ../frontend && npm install && npm run build
 cd ..
 ```
 
-### 2. Run the App
+Run it with `node backend/server.js` (or double-click `start.bat` on Windows) and open `http://localhost:5000`. The SQLite file (`backend/gym.db`) is created on first run.
 
-**Option 1 — 1-Click Launcher (Windows):**
-
-Double-click `start.bat` to start the server and open **http://localhost:5000** automatically.
-
-**Option 2 — Terminal:**
+### Dev mode
 
 ```bash
-node backend/server.js
-```
-
-Open **http://localhost:5000** in your browser.
-
-### Development Mode
-
-Run backend and frontend separately with hot reload:
-
-```bash
-# Terminal 1 (Backend)
+# Terminal 1
 cd backend && npm run dev
 
-# Terminal 2 (Frontend)
+# Terminal 2
 cd frontend && npm run dev
 ```
 
-## Tech Stack
+## Android APK build
 
-- **Frontend:** React 18, Vite, Tailwind CSS, Lucide Icons, `html5-qrcode`, `qrcode.react`, `jspdf`, `jspdf-autotable`
-- **Backend:** Node.js, Express, built-in SQLite (`node:sqlite`), CORS
+The workflow in `.github/workflows/build-android-apk.yml` builds the frontend (`--base=./`), copies `dist/` into `android/app/src/main/assets/www/`, compiles the debug-signed APK with Java 17 + Gradle 8.7, and commits `frontend/public/gym-manager.apk` back to `main`.
 
-## License
+## Tech stack
 
-Licensed under the [MIT License](LICENSE).
+- **Frontend:** React 18, Vite, Tailwind CSS, `lucide-react`, `html5-qrcode`, `qrcode.react`, `jspdf`, `jspdf-autotable`
+- **Backend:** Node.js, Express, `node:sqlite`, `cors`
+- **Android:** WebView, `androidx.webkit`, `androidx.appcompat`
 
 ## Author
 
-Created by **Karan**.
+Karan
