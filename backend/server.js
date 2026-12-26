@@ -12,9 +12,31 @@ initDB();
 
 const app = express();
 const PORT = process.env.PORT || 5000;
+const HOST = process.env.HOST || '127.0.0.1';
+const ALLOWED_ORIGINS = new Set(
+  (process.env.ALLOWED_ORIGINS || 'https://gym.karannegi.com,http://localhost:5173,http://localhost:3000,http://127.0.0.1:5173')
+    .split(',')
+    .map(s => s.trim())
+    .filter(Boolean)
+);
 
-app.use(cors());
+app.use(cors({
+  origin(origin, callback) {
+    if (!origin || ALLOWED_ORIGINS.has(origin) || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin)) {
+      return callback(null, true);
+    }
+    return callback(new Error('Origin not allowed by CORS'));
+  }
+}));
 app.use(express.json());
+
+const API_AUTH_TOKEN = process.env.API_AUTH_TOKEN || '';
+app.use('/api', (req, res, next) => {
+  if (!API_AUTH_TOKEN) return next();
+  const header = req.headers.authorization || '';
+  if (header === `Bearer ${API_AUTH_TOKEN}`) return next();
+  return res.status(401).json({ error: 'Unauthorized' });
+});
 
 const frontendDist = path.join(__dirname, '../frontend/dist');
 if (fs.existsSync(frontendDist)) {
@@ -665,6 +687,6 @@ app.get('*', (req, res) => {
   }
 });
 
-app.listen(PORT, () => {
-  console.log(`Gym Management System running on http://localhost:${PORT}`);
+app.listen(PORT, HOST, () => {
+  console.log(`Gym Management System running on http://${HOST}:${PORT}`);
 });
